@@ -14,7 +14,7 @@ granite_city = 'MNMI2'
 galileo = 'GALILEO'
 tournament_levels = ['None','Practice','Qualification', 'Playoffs']
 
-event_code = galileo
+event_code = great_northern
 team_number = ''
 week_number = ''
 tournament_level = tournament_levels[2]
@@ -27,14 +27,54 @@ detailed_results =  'scores/{event_code}/{tournament_level}?matchNumber={match_n
 match_results = 'matches/{event_code}?tournamentLevel=qual&teamNumber={team_number}&matchNumber={match_number}&start=&end='
 # team_list = f'teams?teamNumber=&eventCode=&districtCode=&state=&page='
 team_list_endpoint = 'teams?teamNumber=&eventCode={event_code}&districtCode=&state=&page='
-
+# event_list = 'events?eventCode=&teamNumber=&districtCode=&excludeDistrict=&weekNumber&tournamentType'
 teamdict = {}
 
+def get_team_events(year = '2026', team_number='2883'):
+
+    api_url = frc_url.format(year=year)+ event_list.format(team_number=team_number, event_code='', week_number='')
+    print(api_url)
+
+    response = getresponse(api_url)
+    # print(json.dumps(getresponse(response),indent=2))
+    for event in response["Events"]:
+        print(event['name'] + "(" + event['code'] + ") " + event['dateStart'])
+
+    
+
+def getresponse(event_url):
+
+    page = 1
+    lastpage = False
+    teamlist = []
+
+    while not lastpage:
+        r = requests.get(event_url + str(page), auth = (username,api_key))
+        if r.status_code == 200:
+
+            teamdetail = r.json()
+            # print(teamdetail)
+            try:
+                teamlist = teamlist + teamdetail['teams']
+                if teamdetail['pageCurrent']==teamdetail['pageTotal']:
+                    lastpage = True
+                else:
+                    page+=1
+            except:
+                lastpage = True
+                print("no team or page")
+                
+
+        else:
+            print(f'Error in request {r.status_code}: {r.reason} - {r.text}')
+    return teamdetail
 
 
-def create_teamlist():
-    event_url = frc_url.format(year='2025') + team_list_endpoint.format(event_code=event_code)
+
+def create_teamlist(year = '2026', event = event_code, team_number=''):
+    event_url = frc_url.format(year=year) + team_list_endpoint.format(event_code=event)
     #print(url)
+
     page = 1
     lastpage = False
     teamlist = []
@@ -56,60 +96,61 @@ def create_teamlist():
     # with open("teamlist.json", 'w') as f:
     #     json.dump(teamlist,f, indent=4)
 
+
     for team in teamlist:
         teamdict[team['teamNumber']] = team['nameShort']
         # print(team['nameShort'])
+    
+    return teamdict
 
 
 #print(username)
 #print(api_key)
 
-def build_schedule():
-    schedule_url = frc_url.format(year='2025') + event_schedule.format(event_code=event_code,tournament_level=tournament_level,team_number=team_number)
-    # print(schedule_url)
+def build_schedule(year = '2026', event = event_code, team = ''):
+    schedule_url = frc_url.format(year=year) + event_schedule.format(event_code=event,tournament_level=tournament_level,team_number=team)
+ 
     r = requests.get(schedule_url, auth = (username,api_key))
     if r.status_code == 200:
         schedule = r.json()
     else:
         print(f'Error in request {r.status_code}: {r.reason} - {r.text}')
     jsonexport = {}
-    # print(schedule)
-    # print(teamdict)
+
+
     matches = []
     for match in schedule['Schedule']:
         bluestation = []
         redstation = []
-        alliance = {}
-        qual = {}
+        refactor_match = {}
         teamarr = {}
-        unknown = 0
 
         for team in match['teams']:
-            alliance['number'] =  team['teamNumber']
-            alliance['name']= teamdict.get(team['teamNumber'],'unknown')
+            team['name'] = teamdict.get(team['teamNumber'], 'Unknown')
 
             if 'Blue' in team['station']:         
-                bluestation.append(alliance.copy())
+                bluestation.append(team.copy())
             else:
-                redstation.append(alliance.copy())
+                redstation.append(team.copy())
 
         teamarr['red'] = redstation
         teamarr['blue'] = bluestation
-        qual['matchNumber'] = match['matchNumber']
-        # qual['matchTime'] = match['startTime']
-        qual['teams'] = teamarr
+        refactor_match['matchNumber'] = match['matchNumber']
+
+        refactor_match['teams'] = teamarr
 
 
-        matches.append(qual)
+        matches.append(refactor_match)
 
 
     jsonexport['matches']= matches
-    #print(schedule['Schedule'][0]['matchNumber'])
-    #matches.append[{'teamname': schedule['Schedule'][0]['matchNumber']}]
+
+
     filename = 'qual matches.json'
     with open(filename, 'w')as f:
         json.dump(jsonexport, f, indent=4) 
-    # print(json.dumps(jsonexport, indent=4))
+
+    return matches
 
 def main():
     create_teamlist()
